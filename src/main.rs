@@ -8,7 +8,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Handle configuration commands
     if cli.init {
-        Config::init()?;
+        use ccometixline::config::InitResult;
+        match Config::init()? {
+            InitResult::Created(path) => println!("Created config at {}", path.display()),
+            InitResult::AlreadyExists(path) => {
+                println!("Config already exists at {}", path.display())
+            }
+        }
         return Ok(());
     }
 
@@ -71,25 +77,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         // Load and patch
         let mut patcher = ClaudeCodePatcher::new(&claude_path)?;
 
-        // Apply all modifications
         println!("\n🔄 Applying patches...");
-
-        // 1. Set verbose property to true
-        if let Err(e) = patcher.write_verbose_property(true) {
-            println!("⚠️ Could not modify verbose property: {}", e);
-        }
-
-        // 2. Disable context low warnings
-        patcher.disable_context_low_warnings()?;
-
-        // 3. Disable ESC interrupt display
-        if let Err(e) = patcher.disable_esc_interrupt_display() {
-            println!("⚠️ Could not disable esc/interrupt display: {}", e);
-        }
-
+        let results = patcher.apply_all_patches();
         patcher.save()?;
 
-        println!("✅ All patches applied successfully!");
+        ClaudeCodePatcher::print_summary(&results);
         println!("💡 To restore warnings, replace your cli.js with the backup file:");
         println!("   cp {} {}", backup_path, claude_path);
 
@@ -116,14 +108,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     MenuResult::LaunchConfigurator => {
                         ccometixline::ui::run_configurator()?;
                     }
-                    MenuResult::InitConfig => {
-                        ccometixline::config::Config::init()?;
-                        println!("Configuration initialized successfully!");
-                    }
-                    MenuResult::CheckConfig => {
-                        let config = ccometixline::config::Config::load()?;
-                        config.check()?;
-                        println!("Configuration is valid!");
+                    MenuResult::InitConfig | MenuResult::CheckConfig => {
+                        // These are now handled internally by the menu
+                        // and should not be returned, but handle gracefully
                     }
                     MenuResult::Exit => {
                         // Exit gracefully
